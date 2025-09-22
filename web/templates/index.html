@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USDT转账平台</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            padding: 40px;
+        }
+
+        .tabs {
+            display: flex;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .tab-button {
+            padding: 15px 30px;
+            background: none;
+            border: none;
+            font-size: 1.1rem;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .tab-button.active {
+            color: #3b82f6;
+            border-bottom-color: #3b82f6;
+            font-weight: 600;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 25px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .form-row .form-group {
+            flex: 1;
+            margin-bottom: 0;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #374151;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 1rem;
+            transition: border-color 0.3s ease;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #3b82f6;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            width: 100%;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result {
+            margin-top: 25px;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid #10b981;
+            background: #f0fdf4;
+            display: none;
+        }
+
+        .result.error {
+            border-left-color: #ef4444;
+            background: #fef2f2;
+        }
+
+        .result.success {
+            border-left-color: #10b981;
+            background: #f0fdf4;
+        }
+
+        .balance-card {
+            background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
+            padding: 25px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            border: 2px solid #e5e7eb;
+        }
+
+        .balance-header {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #374151;
+        }
+
+        .balance-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 10px 0;
+            border-bottom: 1px solid #d1d5db;
+        }
+
+        .balance-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+
+        .balance-label {
+            font-weight: 500;
+            color: #6b7280;
+        }
+
+        .balance-value {
+            font-weight: 600;
+            color: #111827;
+            font-family: 'Courier New', monospace;
+        }
+
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .status-success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .network-info {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .network-info h4 {
+            color: #1e40af;
+            margin-bottom: 8px;
+        }
+
+        .network-info p {
+            color: #1e40af;
+            font-size: 0.9rem;
+            margin: 0;
+        }
+
+        @media (max-width: 768px) {
+            .form-row {
+                flex-direction: column;
+                gap: 0;
+            }
+            
+            .tabs {
+                flex-direction: column;
+            }
+            
+            .tab-button {
+                text-align: left;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 USDT转账平台</h1>
+            <p>支持ERC20和TRC20协议的安全转账服务</p>
+        </div>
+
+        <div class="main-content">
+            <div class="tabs">
+                <button class="tab-button active" onclick="showTab('transfer')">💸 转账</button>
+                <button class="tab-button" onclick="showTab('balance')">💰 余额查询</button>
+                <button class="tab-button" onclick="showTab('status')">📊 交易状态</button>
+            </div>
+
+            <!-- 转账标签页 -->
+            <div id="transfer" class="tab-content active">
+                <div class="network-info">
+                    <h4>支持的网络</h4>
+                    <p><strong>ERC20:</strong> 以太坊网络 - 合约地址: 0xdAC17F958D2ee523a2206206994597C13D831ec7</p>
+                    <p><strong>TRC20:</strong> 波场网络 - 合约地址: TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t</p>
+                </div>
+
+                <form id="transferForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="fromAddress">发送地址</label>
+                            <input type="text" id="fromAddress" name="from" required placeholder="0x... 或 T...">
+                        </div>
+                        <div class="form-group">
+                            <label for="tokenType">代币类型</label>
+                            <select id="tokenType" name="token_type" required>
+                                <option value="">选择代币类型</option>
+                                <option value="erc20">ERC20 USDT (以太坊)</option>
+                                <option value="trc20">TRC20 USDT (波场)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="toAddress">接收地址</label>
+                            <input type="text" id="toAddress" name="to" required placeholder="0x... 或 T...">
+                        </div>
+                        <div class="form-group">
+                            <label for="amount">转账金额</label>
+                            <input type="text" id="amount" name="amount" required placeholder="例如: 100.000000">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="privateKey">私钥 (请确保安全)</label>
+                        <input type="password" id="privateKey" name="private_key" required placeholder="您的私钥">
+                    </div>
+
+                    <button type="submit" class="btn">
+                        <span id="transferLoading" class="loading" style="display: none;"></span>
+                        发送转账
+                    </button>
+                </form>
+
+                <div id="transferResult" class="result"></div>
+            </div>
+
+            <!-- 余额查询标签页 -->
+            <div id="balance" class="tab-content">
+                <form id="balanceForm">
+                    <div class="form-group">
+                        <label for="balanceAddress">钱包地址</label>
+                        <input type="text" id="balanceAddress" name="address" required placeholder="0x... 或 T...">
+                    </div>
+
+                    <button type="submit" class="btn">
+                        <span id="balanceLoading" class="loading" style="display: none;"></span>
+                        查询余额
+                    </button>
+                </form>
+
+                <div id="balanceResult" class="balance-card" style="display: none;">
+                    <div class="balance-header">余额信息</div>
+                    <div class="balance-item">
+                        <span class="balance-label">钱包地址:</span>
+                        <span class="balance-value" id="addressValue">-</span>
+                    </div>
+                    <div class="balance-item">
+                        <span class="balance-label">ERC20 USDT:</span>
+                        <span class="balance-value" id="erc20Balance">-</span>
+                        <span class="status-badge" id="erc20Status">-</span>
+                    </div>
+                    <div class="balance-item">
+                        <span class="balance-label">TRC20 USDT:</span>
+                        <span class="balance-value" id="trc20Balance">-</span>
+                        <span class="status-badge" id="trc20Status">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 交易状态标签页 -->
+            <div id="status" class="tab-content">
+                <form id="statusForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="txHash">交易哈希</label>
+                            <input type="text" id="txHash" name="tx_hash" required placeholder="交易哈希值">
+                        </div>
+                        <div class="form-group">
+                            <label for="statusTokenType">代币类型</label>
+                            <select id="statusTokenType" name="token_type" required>
+                                <option value="">选择代币类型</option>
+                                <option value="erc20">ERC20 USDT</option>
+                                <option value="trc20">TRC20 USDT</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn">
+                        <span id="statusLoading" class="loading" style="display: none;"></span>
+                        查询状态
+                    </button>
+                </form>
+
+                <div id="statusResult" class="result"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showTab(tabName) {
+            // 隐藏所有标签页内容
+            const contents = document.querySelectorAll('.tab-content');
+            contents.forEach(content => content.classList.remove('active'));
+
+            // 移除所有按钮的active类
+            const buttons = document.querySelectorAll('.tab-button');
+            buttons.forEach(button => button.classList.remove('active'));
+
+            // 显示选中的标签页
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // 转账表单提交
+        document.getElementById('transferForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const loadingEl = document.getElementById('transferLoading');
+            const resultEl = document.getElementById('transferResult');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            loadingEl.style.display = 'inline-block';
+            submitBtn.disabled = true;
+            resultEl.style.display = 'none';
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                const response = await fetch('/api/transfer', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    resultEl.className = 'result success';
+                    resultEl.innerHTML = `
+                        <h4>✅ 转账成功!</h4>
+                        <p><strong>交易哈希:</strong> ${result.data.hash}</p>
+                        <p><strong>发送地址:</strong> ${result.data.from}</p>
+                        <p><strong>接收地址:</strong> ${result.data.to}</p>
+                        <p><strong>金额:</strong> ${result.data.amount}</p>
+                        <p><strong>状态:</strong> ${result.data.status}</p>
+                    `;
+                } else {
+                    resultEl.className = 'result error';
+                    resultEl.innerHTML = `<h4>❌ 转账失败</h4><p>${result.error}</p>`;
+                }
+            } catch (error) {
+                resultEl.className = 'result error';
+                resultEl.innerHTML = `<h4>❌ 网络错误</h4><p>${error.message}</p>`;
+            }
+
+            loadingEl.style.display = 'none';
+            submitBtn.disabled = false;
+            resultEl.style.display = 'block';
+        });
+
+        // 余额查询表单提交
+        document.getElementById('balanceForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const loadingEl = document.getElementById('balanceLoading');
+            const resultEl = document.getElementById('balanceResult');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            loadingEl.style.display = 'inline-block';
+            submitBtn.disabled = true;
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                const response = await fetch('/api/balance', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    document.getElementById('addressValue').textContent = result.data.address;
+                    document.getElementById('erc20Balance').textContent = formatBalance(result.data.erc20_usdt);
+                    document.getElementById('trc20Balance').textContent = formatBalance(result.data.trc20_usdt);
+                    
+                    const erc20StatusEl = document.getElementById('erc20Status');
+                    erc20StatusEl.textContent = result.data.erc20_status;
+                    erc20StatusEl.className = `status-badge status-${result.data.erc20_status}`;
+                    
+                    const trc20StatusEl = document.getElementById('trc20Status');
+                    trc20StatusEl.textContent = result.data.trc20_status;
+                    trc20StatusEl.className = `status-badge status-${result.data.trc20_status}`;
+                    
+                    resultEl.style.display = 'block';
+                } else {
+                    alert('查询失败: ' + result.error);
+                }
+            } catch (error) {
+                alert('网络错误: ' + error.message);
+            }
+
+            loadingEl.style.display = 'none';
+            submitBtn.disabled = false;
+        });
+
+        // 交易状态查询表单提交
+        document.getElementById('statusForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const loadingEl = document.getElementById('statusLoading');
+            const resultEl = document.getElementById('statusResult');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            loadingEl.style.display = 'inline-block';
+            submitBtn.disabled = true;
+            resultEl.style.display = 'none';
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                const response = await fetch('/api/transaction/status', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    const statusClass = result.data.status === 'success' ? 'success' : 'error';
+                    resultEl.className = `result ${statusClass}`;
+                    resultEl.innerHTML = `
+                        <h4>📊 交易状态</h4>
+                        <p><strong>交易哈希:</strong> ${result.data.tx_hash}</p>
+                        <p><strong>状态:</strong> <span class="status-badge status-${result.data.status}">${result.data.status}</span></p>
+                        <p><strong>代币类型:</strong> ${result.data.token_type.toUpperCase()}</p>
+                    `;
+                } else {
+                    resultEl.className = 'result error';
+                    resultEl.innerHTML = `<h4>❌ 查询失败</h4><p>${result.error}</p>`;
+                }
+            } catch (error) {
+                resultEl.className = 'result error';
+                resultEl.innerHTML = `<h4>❌ 网络错误</h4><p>${error.message}</p>`;
+            }
+
+            loadingEl.style.display = 'none';
+            submitBtn.disabled = false;
+            resultEl.style.display = 'block';
+        });
+
+        function formatBalance(balance) {
+            if (!balance || balance === '0') return '0.000000';
+            
+            // Convert from wei to USDT (6 decimals)
+            const balanceNum = parseFloat(balance) / 1000000;
+            return balanceNum.toFixed(6);
+        }
+    </script>
+</body>
+</html>
