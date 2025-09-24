@@ -8,6 +8,7 @@ import (
 	"ucharge/internal/config"
 	"ucharge/internal/handler"
 	"ucharge/internal/service"
+	"ucharge/internal/token"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
@@ -62,8 +63,23 @@ func main() {
 	// Initialize services
 	transferService := service.NewTransferService(ethClient, tronClient, logger)
 
+	// Initialize token deployer
+	var tokenDeployer *token.TokenDeployer
+	if cfg.Ethereum.RPCURL != "" {
+		tokenDeployer, err = token.NewTokenDeployer(cfg.Ethereum.RPCURL, logger)
+		if err != nil {
+			logger.WithError(err).Error("Failed to initialize token deployer")
+		} else {
+			logger.Info("Token deployer initialized successfully")
+		}
+	}
+
 	// Initialize handlers
 	h := handler.NewHandler(transferService, logger)
+	var tokenHandler *handler.TokenHandler
+	if tokenDeployer != nil {
+		tokenHandler = handler.NewTokenHandler(tokenDeployer, logger)
+	}
 
 	// Setup Gin router
 	if cfg.Log.Level != "debug" {
@@ -96,6 +112,17 @@ func main() {
 		api.POST("/transfer", h.Transfer)
 		api.POST("/balance", h.GetBalance)
 		api.POST("/transaction/status", h.GetTransactionStatus)
+
+		// Token management routes
+		if tokenHandler != nil {
+			tokens := api.Group("/tokens")
+			{
+				tokens.POST("/deploy", tokenHandler.DeployToken)
+				tokens.GET("/list", tokenHandler.ListTokens)
+				tokens.GET("/:address", tokenHandler.GetTokenInfo)
+				tokens.POST("/balance", tokenHandler.GetTokenBalance)
+			}
+		}
 	}
 
 	// Start server

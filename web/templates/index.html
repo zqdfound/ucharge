@@ -274,7 +274,7 @@
     <div class="container">
         <div class="header">
             <h1>🚀 USDT转账平台</h1>
-            <p>支持ERC20和TRC20协议的安全转账服务</p>
+            <p>支持ERC20和TRC20协议的安全转账服务 + 数字货币发行平台</p>
         </div>
 
         <div class="main-content">
@@ -282,6 +282,8 @@
                 <button class="tab-button active" onclick="showTab('transfer')">💸 转账</button>
                 <button class="tab-button" onclick="showTab('balance')">💰 余额查询</button>
                 <button class="tab-button" onclick="showTab('status')">📊 交易状态</button>
+                <button class="tab-button" onclick="showTab('deploy')">🪙 发行代币</button>
+                <button class="tab-button" onclick="showTab('tokens')">📋 代币管理</button>
             </div>
 
             <!-- 转账标签页 -->
@@ -391,6 +393,117 @@
                 </form>
 
                 <div id="statusResult" class="result"></div>
+            </div>
+
+            <!-- 代币发行标签页 -->
+            <div id="deploy" class="tab-content">
+                <div class="network-info">
+                    <h4>代币发行说明</h4>
+                    <p><strong>支持网络:</strong> 以太坊主网、Goerli测试网、Sepolia测试网</p>
+                    <p><strong>代币标准:</strong> ERC20标准，支持铸币、销毁、转账等完整功能</p>
+                    <p><strong>部署费用:</strong> 需要支付以太坊网络Gas费用</p>
+                </div>
+
+                <form id="deployForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="tokenName">代币名称</label>
+                            <input type="text" id="tokenName" name="name" required placeholder="例如: My Token">
+                        </div>
+                        <div class="form-group">
+                            <label for="tokenSymbol">代币符号</label>
+                            <input type="text" id="tokenSymbol" name="symbol" required placeholder="例如: MTK">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="decimals">小数位数</label>
+                            <select id="decimals" name="decimals" required>
+                                <option value="">选择小数位数</option>
+                                <option value="6">6位 (如USDT)</option>
+                                <option value="8">8位 (如BTC)</option>
+                                <option value="18" selected>18位 (推荐)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="totalSupply">总发行量</label>
+                            <input type="text" id="totalSupply" name="total_supply" required placeholder="例如: 1000000">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="ownerAddress">所有者地址</label>
+                            <input type="text" id="ownerAddress" name="owner" required placeholder="0x...">
+                        </div>
+                        <div class="form-group">
+                            <label for="deployNetwork">部署网络</label>
+                            <select id="deployNetwork" name="network" required>
+                                <option value="">选择网络</option>
+                                <option value="ethereum">以太坊主网</option>
+                                <option value="goerli">Goerli测试网</option>
+                                <option value="sepolia">Sepolia测试网</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="deployPrivateKey">部署者私钥 (用于支付Gas费)</label>
+                        <input type="password" id="deployPrivateKey" name="private_key" required placeholder="您的私钥">
+                    </div>
+
+                    <button type="submit" class="btn">
+                        <span id="deployLoading" class="loading" style="display: none;"></span>
+                        发行代币
+                    </button>
+                </form>
+
+                <div id="deployResult" class="result"></div>
+            </div>
+
+            <!-- 代币管理标签页 -->
+            <div id="tokens" class="tab-content">
+                <div style="display: flex; gap: 20px; margin-bottom: 30px;">
+                    <button class="btn" onclick="loadTokenList()" style="width: auto;">
+                        <span id="loadTokensLoading" class="loading" style="display: none;"></span>
+                        刷新代币列表
+                    </button>
+                    
+                    <button class="btn" onclick="showTokenBalanceQuery()" style="width: auto; background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                        查询代币余额
+                    </button>
+                </div>
+
+                <!-- 代币余额查询 -->
+                <div id="tokenBalanceQuery" class="balance-card" style="display: none;">
+                    <div class="balance-header">代币余额查询</div>
+                    <form id="tokenBalanceForm">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="tokenContract">合约地址</label>
+                                <input type="text" id="tokenContract" name="contract_address" required placeholder="0x...">
+                            </div>
+                            <div class="form-group">
+                                <label for="tokenHolder">持有者地址</label>
+                                <input type="text" id="tokenHolder" name="holder_address" required placeholder="0x...">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn">
+                            <span id="tokenBalanceLoading" class="loading" style="display: none;"></span>
+                            查询余额
+                        </button>
+                    </form>
+                    <div id="tokenBalanceResult" class="result"></div>
+                </div>
+
+                <!-- 代币列表 -->
+                <div id="tokensList">
+                    <div class="balance-header">已发行的代币</div>
+                    <div id="tokensContainer">
+                        <p style="text-align: center; color: #6b7280; margin: 40px 0;">点击"刷新代币列表"加载已发行的代币</p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -565,6 +678,199 @@
             // Convert from wei to USDT (6 decimals)
             const balanceNum = parseFloat(balance) / 1000000;
             return balanceNum.toFixed(6);
+        }
+
+        // 代币发行表单提交
+        document.getElementById('deployForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const loadingEl = document.getElementById('deployLoading');
+            const resultEl = document.getElementById('deployResult');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            loadingEl.style.display = 'inline-block';
+            submitBtn.disabled = true;
+            resultEl.style.display = 'none';
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                const response = await fetch('/api/tokens/deploy', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    resultEl.className = 'result success';
+                    resultEl.innerHTML = `
+                        <h4>✅ 代币发行成功!</h4>
+                        <p><strong>代币名称:</strong> ${result.data.token_info.name}</p>
+                        <p><strong>代币符号:</strong> ${result.data.token_info.symbol}</p>
+                        <p><strong>合约地址:</strong> <code>${result.data.contract_address}</code></p>
+                        <p><strong>交易哈希:</strong> <code>${result.data.transaction_hash}</code></p>
+                        <p><strong>总发行量:</strong> ${result.data.token_info.total_supply}</p>
+                        <p><strong>小数位数:</strong> ${result.data.token_info.decimals}</p>
+                        <p><strong>部署网络:</strong> ${result.data.token_info.network}</p>
+                        <p><strong>Gas费用:</strong> ${formatWei(result.data.deployment_cost)} ETH</p>
+                    `;
+                    
+                    // 清空表单
+                    e.target.reset();
+                } else {
+                    resultEl.className = 'result error';
+                    resultEl.innerHTML = `<h4>❌ 代币发行失败</h4><p>${result.error}</p>`;
+                }
+            } catch (error) {
+                resultEl.className = 'result error';
+                resultEl.innerHTML = `<h4>❌ 网络错误</h4><p>${error.message}</p>`;
+            }
+
+            loadingEl.style.display = 'none';
+            submitBtn.disabled = false;
+            resultEl.style.display = 'block';
+        });
+
+        // 代币余额查询表单提交
+        document.getElementById('tokenBalanceForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const loadingEl = document.getElementById('tokenBalanceLoading');
+            const resultEl = document.getElementById('tokenBalanceResult');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            loadingEl.style.display = 'inline-block';
+            submitBtn.disabled = true;
+            resultEl.style.display = 'none';
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                const response = await fetch('/api/tokens/balance', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    resultEl.className = 'result success';
+                    resultEl.innerHTML = `
+                        <h4>📊 代币余额信息</h4>
+                        <p><strong>持有者地址:</strong> <code>${result.data.address}</code></p>
+                        <p><strong>合约地址:</strong> <code>${result.data.contract_address}</code></p>
+                        <p><strong>余额:</strong> ${formatTokenBalance(result.data.balance, result.data.token_info?.decimals || 18)}</p>
+                        ${result.data.token_info ? `
+                            <p><strong>代币名称:</strong> ${result.data.token_info.name}</p>
+                            <p><strong>代币符号:</strong> ${result.data.token_info.symbol}</p>
+                        ` : ''}
+                    `;
+                } else {
+                    resultEl.className = 'result error';
+                    resultEl.innerHTML = `<h4>❌ 查询失败</h4><p>${result.error}</p>`;
+                }
+            } catch (error) {
+                resultEl.className = 'result error';
+                resultEl.innerHTML = `<h4>❌ 网络错误</h4><p>${error.message}</p>`;
+            }
+
+            loadingEl.style.display = 'none';
+            submitBtn.disabled = false;
+            resultEl.style.display = 'block';
+        });
+
+        // 加载代币列表
+        async function loadTokenList() {
+            const loadingEl = document.getElementById('loadTokensLoading');
+            const containerEl = document.getElementById('tokensContainer');
+            
+            loadingEl.style.display = 'inline-block';
+
+            try {
+                const response = await fetch('/api/tokens/list');
+                const result = await response.json();
+
+                if (result.success && result.data.tokens.length > 0) {
+                    containerEl.innerHTML = result.data.tokens.map(token => `
+                        <div class="balance-card" style="margin-bottom: 15px;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px;">
+                                <div>
+                                    <h4 style="margin: 0 0 5px 0; color: #111827;">${token.name} (${token.symbol})</h4>
+                                    <p style="margin: 0; font-size: 0.9rem; color: #6b7280;">合约地址: <code>${token.contract_address}</code></p>
+                                </div>
+                                <span class="status-badge status-${token.status}">${token.status}</span>
+                            </div>
+                            <div class="balance-item">
+                                <span class="balance-label">总发行量:</span>
+                                <span class="balance-value">${formatTokenBalance(token.total_supply, token.decimals)} ${token.symbol}</span>
+                            </div>
+                            <div class="balance-item">
+                                <span class="balance-label">小数位数:</span>
+                                <span class="balance-value">${token.decimals}</span>
+                            </div>
+                            <div class="balance-item">
+                                <span class="balance-label">所有者:</span>
+                                <span class="balance-value" style="font-size: 0.85rem;"><code>${token.owner}</code></span>
+                            </div>
+                            <div class="balance-item">
+                                <span class="balance-label">部署网络:</span>
+                                <span class="balance-value">${token.network}</span>
+                            </div>
+                            <div class="balance-item" style="border-bottom: none;">
+                                <span class="balance-label">创建时间:</span>
+                                <span class="balance-value">${new Date(token.created_at).toLocaleString()}</span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    containerEl.innerHTML = '<p style="text-align: center; color: #6b7280; margin: 40px 0;">暂无已发行的代币</p>';
+                }
+            } catch (error) {
+                containerEl.innerHTML = `<p style="text-align: center; color: #ef4444; margin: 40px 0;">加载失败: ${error.message}</p>`;
+            }
+
+            loadingEl.style.display = 'none';
+        }
+
+        // 显示代币余额查询区域
+        function showTokenBalanceQuery() {
+            const queryEl = document.getElementById('tokenBalanceQuery');
+            queryEl.style.display = queryEl.style.display === 'none' ? 'block' : 'none';
+        }
+
+        // 格式化代币余额
+        function formatTokenBalance(balance, decimals) {
+            if (!balance || balance === '0') return '0';
+            
+            const divisor = Math.pow(10, decimals || 18);
+            const balanceNum = parseFloat(balance) / divisor;
+            
+            // 根据数值大小决定显示精度
+            if (balanceNum >= 1000000) {
+                return (balanceNum / 1000000).toFixed(2) + 'M';
+            } else if (balanceNum >= 1000) {
+                return (balanceNum / 1000).toFixed(2) + 'K';
+            } else if (balanceNum >= 1) {
+                return balanceNum.toFixed(6);
+            } else {
+                return balanceNum.toFixed(8);
+            }
+        }
+
+        // 格式化Wei到ETH
+        function formatWei(wei) {
+            if (!wei || wei === '0') return '0';
+            const eth = parseFloat(wei) / Math.pow(10, 18);
+            return eth.toFixed(6);
         }
     </script>
 </body>
