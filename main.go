@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "config.yaml", "Path to config file")
+	configPath := flag.String("config", "config-local.yaml", "Path to config file")
 	flag.Parse()
 
 	// Load configuration

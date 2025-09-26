@@ -694,6 +694,11 @@
 
             const formData = new FormData(e.target);
             const data = Object.fromEntries(formData);
+            
+            // 将decimals转换为数字类型
+            if (data.decimals) {
+                data.decimals = parseInt(data.decimals);
+            }
 
             try {
                 const response = await fetch('/api/tokens/deploy', {

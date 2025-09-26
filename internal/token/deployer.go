@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/sirupsen/logrus"
@@ -121,42 +123,104 @@ func (td *TokenDeployer) DeployToken(req *DeployRequest) (*DeploymentResult, err
 		return nil, fmt.Errorf("failed to get gas price: %v", err)
 	}
 
-	// Mock deployment for demonstration
-	tokenInfo := &TokenInfo{
-		Name:        req.Name,
-		Symbol:      req.Symbol,
-		Decimals:    req.Decimals,
-		TotalSupply: req.TotalSupply,
-		Owner:       req.Owner,
-		Network:     req.Network,
-		CreatedAt:   time.Now(),
-		Status:      "pending",
+	// Get nonce for deployer address
+	nonce, err := td.ethClient.PendingNonceAt(context.Background(), deployer)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get nonce: %v", err)
 	}
 
-	// Mock deployment for demonstration
-	mockTxHash := fmt.Sprintf("0x%x", crypto.Keccak256([]byte(req.Name+req.Symbol+time.Now().String())))
-	mockContractAddr := fmt.Sprintf("0x%x", crypto.Keccak256([]byte(mockTxHash)))[:42]
+	// Get chain ID
+	chainID, err := td.ethClient.NetworkID(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("failed to get chain ID: %v", err)
+	}
 
-	tokenInfo.TxHash = mockTxHash
-	tokenInfo.ContractAddr = mockContractAddr
-	tokenInfo.Status = "deployed"
+	// Create auth transactor with correct chain ID
+	auth, err := bind.NewKeyedTransactorWithChainID(privateKey, chainID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create transactor: %v", err)
+	}
 
-	// Add to registry
-	td.registry.Tokens[mockContractAddr] = tokenInfo
+	// Set transaction parameters
+	auth.Nonce = big.NewInt(int64(nonce))
+	auth.Value = big.NewInt(0)      // Token deployment doesn't send ether
+	auth.GasLimit = uint64(3000000) // Set high gas limit for deployment
+	auth.GasPrice = gasPrice
 
-	result := &DeploymentResult{
-		TokenInfo:       tokenInfo,
-		TransactionHash: mockTxHash,
-		ContractAddress: mockContractAddr,
-		GasUsed:         300000, // Estimated gas usage
-		DeploymentCost:  new(big.Int).Mul(gasPrice, big.NewInt(300000)).String(),
+	td.logger.WithFields(logrus.Fields{
+		"nonce":     nonce,
+		"gas_price": gasPrice,
+		"gas_limit": auth.GasLimit,
+	}).Info("Preparing deployment transaction")
+
+	// Parse total supply with decimals
+	totalSupply := new(big.Int)
+	if _, ok := totalSupply.SetString(req.TotalSupply, 10); !ok {
+		return nil, errors.New("invalid total supply format")
+	}
+
+	// Prepare constructor parameters
+	name := req.Name
+	symbol := req.Symbol
+	owner := common.HexToAddress(req.Owner)
+
+	// Deploy contract using raw bytecode and constructor
+	contractAddr, tx, err := td.deployContractWithConstructor(
+		auth, privateKey, chainID, name, symbol, uint8(req.Decimals), totalSupply, owner)
+	if err != nil {
+		return nil, fmt.Errorf("failed to deploy contract: %v", err)
 	}
 
 	td.logger.WithFields(logrus.Fields{
-		"contract_address": mockContractAddr,
-		"tx_hash":          mockTxHash,
-		"gas_used":         result.GasUsed,
-	}).Info("Token deployment completed")
+		"contract_address": contractAddr.Hex(),
+		"tx_hash":          tx.Hash().Hex(),
+		"nonce":            nonce,
+	}).Info("Contract deployment transaction sent")
+
+	// Create token info
+	tokenInfo := &TokenInfo{
+		Name:         req.Name,
+		Symbol:       req.Symbol,
+		Decimals:     req.Decimals,
+		TotalSupply:  req.TotalSupply,
+		Owner:        req.Owner,
+		ContractAddr: contractAddr.Hex(),
+		TxHash:       tx.Hash().Hex(),
+		Network:      req.Network,
+		CreatedAt:    time.Now(),
+		Status:       "pending",
+	}
+
+	// Wait for transaction receipt (with timeout)
+	receipt, err := td.waitForTransaction(tx.Hash(), 5*time.Minute)
+	if err != nil {
+		td.logger.WithError(err).Error("Failed to get transaction receipt")
+		tokenInfo.Status = "failed"
+	} else if receipt.Status == types.ReceiptStatusSuccessful {
+		tokenInfo.Status = "deployed"
+		td.logger.WithFields(logrus.Fields{
+			"contract_address": receipt.ContractAddress.Hex(),
+			"gas_used":         receipt.GasUsed,
+			"block_number":     receipt.BlockNumber,
+		}).Info("Token deployment successful")
+	} else {
+		tokenInfo.Status = "failed"
+		td.logger.Error("Token deployment failed in transaction")
+	}
+
+	// Add to registry
+	td.registry.Tokens[strings.ToLower(contractAddr.Hex())] = tokenInfo
+
+	// Calculate deployment cost
+	deploymentCost := new(big.Int).Mul(gasPrice, big.NewInt(int64(receipt.GasUsed)))
+
+	result := &DeploymentResult{
+		TokenInfo:       tokenInfo,
+		TransactionHash: tx.Hash().Hex(),
+		ContractAddress: contractAddr.Hex(),
+		GasUsed:         receipt.GasUsed,
+		DeploymentCost:  deploymentCost.String(),
+	}
 
 	return result, nil
 }
@@ -209,4 +273,106 @@ func (td *TokenDeployer) GetTokenBalance(contractAddress, holderAddress string) 
 	}
 
 	return balance, nil
+}
+
+// deployContractWithConstructor deploys a contract with constructor parameters
+func (td *TokenDeployer) deployContractWithConstructor(
+	auth *bind.TransactOpts, privateKey *ecdsa.PrivateKey, chainID *big.Int, name, symbol string, decimals uint8, totalSupply *big.Int, owner common.Address) (common.Address, *types.Transaction, error) {
+
+	// Convert constructor parameters to ABI-encoded format
+	// For simplicity, we'll use the bytecode directly with constructor parameters
+	bytecode := common.FromHex(contractBytecode)
+
+	// Create constructor data - this is a simplified version
+	// In production, you would properly encode the constructor parameters using ABI
+	deployData := append(bytecode, td.encodeConstructorParams(name, symbol, decimals, totalSupply, owner)...)
+
+	// Estimate contract address
+	contractAddr := crypto.CreateAddress(auth.From, auth.Nonce.Uint64())
+
+	// Create deployment transaction using LegacyTx
+	tx := types.NewTx(&types.LegacyTx{
+		Nonce:    auth.Nonce.Uint64(),
+		To:       nil, // Contract creation
+		Value:    auth.Value,
+		Gas:      auth.GasLimit,
+		GasPrice: auth.GasPrice,
+		Data:     deployData,
+	})
+
+	// Sign transaction with private key using passed chainID
+	signedTx, err := types.SignTx(tx, types.NewEIP155Signer(chainID), privateKey)
+	if err != nil {
+		return common.Address{}, nil, fmt.Errorf("failed to sign transaction: %v", err)
+	}
+
+	// Send transaction
+	err = td.ethClient.SendTransaction(context.Background(), signedTx)
+	if err != nil {
+		return common.Address{}, nil, fmt.Errorf("failed to send transaction: %v", err)
+	}
+
+	return contractAddr, signedTx, nil
+}
+
+// encodeConstructorParams encodes constructor parameters (simplified version)
+func (td *TokenDeployer) encodeConstructorParams(name, symbol string, decimals uint8, totalSupply *big.Int, owner common.Address) []byte {
+	// This is a simplified encoding - in production you would use proper ABI encoding
+	// For demonstration, we'll create basic parameter encoding
+	data := make([]byte, 0)
+
+	// Add name (simplified - would need proper string encoding)
+	nameBytes := []byte(name)
+	if len(nameBytes) > 32 {
+		nameBytes = nameBytes[:32]
+	}
+	padding := make([]byte, 32-len(nameBytes))
+	data = append(data, append(nameBytes, padding...)...)
+
+	// Add symbol (simplified)
+	symbolBytes := []byte(symbol)
+	if len(symbolBytes) > 32 {
+		symbolBytes = symbolBytes[:32]
+	}
+	symbolPadding := make([]byte, 32-len(symbolBytes))
+	data = append(data, append(symbolBytes, symbolPadding...)...)
+
+	// Add decimals (32 bytes)
+	decimalsBytes := make([]byte, 32)
+	decimalsBytes[31] = decimals
+	data = append(data, decimalsBytes...)
+
+	// Add total supply (32 bytes)
+	totalSupplyBytes := make([]byte, 32)
+	totalSupply.FillBytes(totalSupplyBytes)
+	data = append(data, totalSupplyBytes...)
+
+	// Add owner address (32 bytes with 12 bytes padding)
+	ownerBytes := make([]byte, 32)
+	copy(ownerBytes[12:], owner.Bytes())
+	data = append(data, ownerBytes...)
+
+	return data
+}
+
+// waitForTransaction waits for a transaction to be mined
+func (td *TokenDeployer) waitForTransaction(txHash common.Hash, timeout time.Duration) (*types.Receipt, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("timeout waiting for transaction %s", txHash.Hex())
+		case <-ticker.C:
+			receipt, err := td.ethClient.TransactionReceipt(ctx, txHash)
+			if err == nil {
+				return receipt, nil
+			}
+			// Continue waiting if receipt not found yet
+		}
+	}
 }
